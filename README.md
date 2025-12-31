@@ -15,7 +15,7 @@ Sistem iki ana parçadan oluşur:
 
 ```sh
 opkg update
-opkg install dnsmasq-full curl
+opkg install dnsmasq-full curl cron
 ```
 
 ### B. Betikleri Yükleyin
