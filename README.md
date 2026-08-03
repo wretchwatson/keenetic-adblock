@@ -31,7 +31,7 @@ chmod +x /opt/etc/adblock.sh
 chmod +x /opt/etc/adblock_watchdog.sh
 ```
 
-### B. Otomasyonu (Cron) Kurun
+### C. Otomasyonu (Cron) Kurun
 
 Sistemin kalıcı olması için Watchdog'un her dakika çalışması gerekir.
 `nano /opt/etc/crontab` dosyasını açın ve şu satırı ekleyin:
@@ -46,7 +46,7 @@ Ayrıca listenin her gece güncellenmesi için şu satırı ekleyin (İsteğe ba
 0 4 * * * root /opt/etc/adblock.sh
 ```
 
-### C. İlk Çalıştırma
+### D. İlk Çalıştırma
 
 Sistemi devreye almak için sırasıyla şunları yapın:
 
@@ -67,8 +67,17 @@ Sistemi devreye almak için sırasıyla şunları yapın:
 Her şeyin doğru çalıştığını anlamak için:
 
 *   **Dnsmasq:** `netstat -lntp | grep 5353` (Çıktı vermeli)
-*   **Firewall:** `iptables -L INPUT -n | grep 5353` (ACCEPT görmelisiniz)
-*   **Redirect:** `iptables -t nat -L PREROUTING -n | grep REDIRECT` (Kuralları görmelisiniz)
+*   **Firewall (IPv4):** `iptables -L INPUT -n | grep 5353` (ACCEPT) ve `iptables -t nat -L PREROUTING -n | grep 5353` (REDIRECT)
+*   **Firewall (IPv6):** `ip6tables -L INPUT -n | grep 5353` ve `ip6tables -t nat -L PREROUTING -n | grep 5353`
+*   **Whitelist:** `/opt/etc/adblock_whitelist` dosyasında her satıra bir alan adı yazın (`#` ile yorum eklenebilir). Engellenmez.
+
+> **IPv6 Notu:** Modeminizde IPv6 açıksa Watchdog, `ip6tables` kurallarını da otomatik ekler; aksi halde IPv6 isteklerin engelleme dışı kalır. `ip6tables` yüklü değilse o bölüm sessizce atlanır.
 
 ## 4. Zapret ve DoH Hakkında Önemli Not
 `adblock.sh` dosyası, gelen temiz istekleri **`127.0.0.1`** adresine yönlendirir. Bu sayede Keenetic üzerinde çalışan **Zapret** ve **DoH** sisteminiz bypass edilmez, aynen çalışmaya devam eder.
+
+## 5. Güvenlik / Koruma Davranışı
+*   `adblock.sh`, `127.0.0.1:53` de dinleyen bir çözümleyici (Keenetic DoH) yoksa **çalışmayı durdurur** ve DNS'inizi uçurmaktan kaçınır.
+*   Liste yalnızca indirme **başarılı ve geçerli** ise değiştirilir; indirme hatası olursa eski liste korunur.
+*   Watchdog, `5353` portunda dinleyen yoksa yönlendirme kurallarını **eklemez** (aksi halde tüm DNS'i bozabilirdi).
+*   Watchdog her dakika (cron) çalışır ve reboot sonrası silinen firewall kurallarını otomatik geri yükler.
