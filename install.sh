@@ -19,11 +19,21 @@ port53=0
 for f in /proc/net/udp /proc/net/tcp; do grep -q ":$hex_53 " "$f" 2>/dev/null && port53=1; done
 [ "$port53" -eq 1 ] || { echo "[!] 53. portta resolver yok. DoH/DoT ayarlarini kontrol et."; exit 1; }
 
-# 1053 bos mu? (5353 mDNS ile cakisir, biz 1053 kullaniyoruz)
+# 1053 kontrolu: bos olmali YA DA bizim dnsmasq dinliyor olmali (guncelleme modu)
+# (5353 mDNS ile cakisir, biz 1053 kullaniyoruz)
 hex_1053=$(printf '%04X' 1053)
 port1053=0
 for f in /proc/net/udp /proc/net/tcp; do grep -q ":$hex_1053 " "$f" 2>/dev/null && port1053=1; done
-[ "$port1053" -eq 0 ] || { echo "[!] 1053. port dolu. Baska port secmelisin."; exit 1; }
+if [ "$port1053" -eq 1 ]; then
+    LISTEN1053=$( (netstat -lntp 2>/dev/null || ss -lntp 2>/dev/null) | grep ':1053 ' )
+    if echo "$LISTEN1053" | grep -qi 'dnsmasq'; then
+        echo "[i] 1053 zaten bizim dnsmasq tarafindan dinleniyor - guncelleme modu."
+    else
+        echo "[!] 1053. port baska bir surec tarafindan kullaniliyor. Port degistir."
+        echo "$LISTEN1053"
+        exit 1
+    fi
+fi
 
 echo "[i] Paketler kontrol ediliyor..."
 opkg update >/dev/null 2>&1
