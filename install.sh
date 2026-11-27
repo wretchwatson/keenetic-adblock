@@ -32,13 +32,25 @@ opkg install dnsmasq-full curl ca-certificates cron >/dev/null 2>&1 || echo "[!]
 # cron daemonunu baslat (watchdog icin sart)
 for s in /opt/etc/init.d/*cron*; do [ -x "$s" ] && "$s" start >/dev/null 2>&1; done
 
-for f in adblock.sh adblock_watchdog.sh adblock_manager.sh adblock_critical_whitelist; do
+# Kod dosyalari: her zaman guncelle, eskisini yedekle
+for f in adblock.sh adblock_watchdog.sh adblock_manager.sh; do
     echo "[i] Indiriliyor: $f"
     curl -fsSL --retry 2 "$REPO_RAW/$f" -o "/tmp/$f" || { echo "[!] $f indirilemedi."; exit 1; }
     if [ -f "$TARGET/$f" ]; then
         cp -f "$TARGET/$f" "$TARGET/$f.bak_$STAMP" 2>/dev/null
     fi
     mv -f "/tmp/$f" "$TARGET/$f"
+done
+
+# Kullanici tarafindan duzenlenebilen dosyalar: sadece yoksa olustur
+for f in adblock_custom adblock_critical_whitelist; do
+    if [ ! -f "$TARGET/$f" ]; then
+        echo "[i] Olusturuluyor: $f"
+        curl -fsSL --retry 2 "$REPO_RAW/$f" -o "/tmp/$f" || { echo "[!] $f indirilemedi."; exit 1; }
+        mv -f "/tmp/$f" "$TARGET/$f"
+    else
+        echo "[i] Korunuyor (uzerine yazilmadi): $f"
+    fi
 done
 
 chmod +x "$TARGET/adblock.sh" "$TARGET/adblock_watchdog.sh" "$TARGET/adblock_manager.sh"

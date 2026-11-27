@@ -8,6 +8,7 @@ DNSMASQ_CONF_DIR="/opt/etc/dnsmasq.d"
 DNSMASQ_BLOCK_FILE="$DNSMASQ_CONF_DIR/adblock.conf"
 WHITELIST_FILE="/opt/etc/adblock_whitelist"
 CRITICAL_FILE="/opt/etc/adblock_critical_whitelist"
+CUSTOM_FILE="/opt/etc/adblock_custom"
 MAIN_CONF="/opt/etc/dnsmasq.conf"
 INIT_SCRIPT="/opt/etc/init.d/S56dnsmasq"
 UPSTREAM="127.0.0.1#53"
@@ -60,9 +61,30 @@ for f in "$CRITICAL_FILE" "$WHITELIST_FILE"; do
     fi
 done
 if [ -s "$WLIST_TMP" ]; then
-    echo "[i] Whitelist uygulaniyor ($(wc -l < "$WLIST_TMP") domain)"
+    echo "[i] Whitelist uygulaniyor ($(wc -l < "$WLIST_TMP") satir)"
     grep -Fvxf "$WLIST_TMP" /tmp/adblock_list.txt > /tmp/adblock_list.final \
         && mv -f /tmp/adblock_list.final /tmp/adblock_list.txt
+fi
+
+# Ozel blok listesi: Hagezi'de olmayan ama engellemek istedigin kok domainler
+if [ -s "$CUSTOM_FILE" ]; then
+    CTMP="/tmp/adblock_custom.$$"
+    : > "$CTMP"
+    sed -e '/^[[:space:]]*$/d' -e '/^[[:space:]]*#/d' \
+        -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$CUSTOM_FILE" |
+    while IFS= read -r domain; do
+        [ -n "$domain" ] && { printf 'local=/%s/\n' "$domain"; printf 'address=/%s/\n' "$domain"; }
+    done >> "$CTMP"
+    if [ -s "$WLIST_TMP" ]; then
+        grep -Fvxf "$WLIST_TMP" "$CTMP" > /tmp/adblock_custom.final \
+            && mv -f /tmp/adblock_custom.final "$CTMP"
+    fi
+    if [ -s "$CTMP" ]; then
+        echo "[i] Ozel blok ekleniyor ($(grep -c . "$CTMP") satir)"
+        echo "" >> /tmp/adblock_list.txt
+        cat "$CTMP" >> /tmp/adblock_list.txt
+    fi
+    rm -f "$CTMP"
 fi
 rm -f "$WLIST_TMP"
 

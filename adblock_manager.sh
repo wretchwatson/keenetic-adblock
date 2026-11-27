@@ -48,6 +48,7 @@ cmd_status() {
     grep -E 'adblock(_watchdog)?\.sh' /opt/etc/crontab 2>/dev/null || echo "  YOK"
     hr
     echo "Whitelist: $(cat "$TARGET/adblock_whitelist" 2>/dev/null | grep -vc '^#' || echo 0) domain"
+    echo "Ozel blok: $(cat "$TARGET/adblock_custom" 2>/dev/null | grep -vc '^#' || echo 0) domain"
 }
 
 cmd_whitelist() {
@@ -56,6 +57,16 @@ cmd_whitelist() {
         nano "$TARGET/adblock_whitelist"
     else
         vi "$TARGET/adblock_whitelist"
+    fi
+    echo "[i] Degisiklikler icin '5) Listeyi simdi guncelle' secenegini kullan."
+}
+
+cmd_custom() {
+    [ -f "$TARGET/adblock_custom" ] || : > "$TARGET/adblock_custom"
+    if command -v nano >/dev/null 2>&1; then
+        nano "$TARGET/adblock_custom"
+    else
+        vi "$TARGET/adblock_custom"
     fi
     echo "[i] Degisiklikler icin '5) Listeyi simdi guncelle' secenegini kullan."
 }
@@ -96,6 +107,7 @@ while true; do
     echo "  4) Whitelist duzenle"
     echo "  5) Listeyi simdi guncelle"
     echo "  6) Firewall kurallarini uygula"
+    echo "  7) Ozel blok listesini duzenle"
     echo "  0) Cikis"
     hr
     printf "Secim: "
@@ -107,6 +119,7 @@ while true; do
         4) cmd_whitelist ;;
         5) cmd_update_now ;;
         6) cmd_apply_rules ;;
+        7) cmd_custom ;;
         0) exit 0 ;;
         *) echo "Gecersiz secim." ;;
     esac

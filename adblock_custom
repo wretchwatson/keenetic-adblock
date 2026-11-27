@@ -1,0 +1,4 @@
+# Hagezi PRO listesinde olmayan ama engellenmesini istedigin domainler
+# Her satira bir domain. # ile yorum. Whitelist bu dosyaya da uygulanir.
+doubleclick.net
+googleadservices.com

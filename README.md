@@ -73,6 +73,20 @@ Her satıra bir domain. `#` ile yorum. Sonrasında menüden **5**'i seç veya:
 /opt/etc/adblock.sh
 ```
 
+## Özel blok listesi
+
+Hagezi PRO'da bulunmayan kök domain'leri engellemek için:
+
+```sh
+vi /opt/etc/adblock_custom
+# örnek:
+# doubleclick.net
+# googleadservices.com
+```
+
+Sonrasında menüden **5)** veya `/opt/etc/adblock.sh` ile listeyi yenile.
+Bu dosya güncellemelerde **korunur** (üzerine yazılmaz). Whitelist girdileri bu dosyaya da uygulanır.
+
 ## Doğrulama
 
 ```sh
