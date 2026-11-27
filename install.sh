@@ -1,0 +1,59 @@
+#!/bin/sh
+# Keenetic AdBlock - tek komutla kurulum/guncelleme
+# Kullanim: curl -fsSL https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main/install.sh | sh
+# Guvenli alternatif: once indir, gozden gecir, sonra calistir.
+
+REPO_RAW="https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main"
+TARGET="/opt/etc"
+CRYPT="/opt/etc/adblock_critical_whitelist"
+STAMP=$(date +%Y%m%d%H%M%S)
+
+echo "=== Keenetic AdBlock Installer ==="
+
+[ -d "$TARGET" ] || { echo "[!] Entware (/opt) bulunamadi. once Entware kur."; exit 1; }
+[ -f /opt/etc/opkg.conf ] || { echo "[!] opkg bulunamadi."; exit 1; }
+
+# Guvenlik: Keenetic resolver (127.0.0.1:53) ayakta mi?
+hex_53=$(printf '%04X' 53)
+port53=0
+for f in /proc/net/udp /proc/net/tcp; do grep -q ":$hex_53 " "$f" 2>/dev/null && port53=1; done
+[ "$port53" -eq 1 ] || { echo "[!] 53. portta resolver yok. DoH/DoT ayarlarini kontrol et."; exit 1; }
+
+# 1053 bos mu? (5353 mDNS ile cakisir, biz 1053 kullaniyoruz)
+hex_1053=$(printf '%04X' 1053)
+port1053=0
+for f in /proc/net/udp /proc/net/tcp; do grep -q ":$hex_1053 " "$f" 2>/dev/null && port1053=1; done
+[ "$port1053" -eq 0 ] || { echo "[!] 1053. port dolu. Baska port secmelisin."; exit 1; }
+
+echo "[i] Paketler kontrol ediliyor..."
+opkg update >/dev/null 2>&1
+opkg install dnsmasq-full curl ca-certificates cron >/dev/null 2>&1 || echo "[!] Bazı paketler zaten kurulu olabilir."
+
+# cron daemonunu baslat (watchdog icin sart)
+for s in /opt/etc/init.d/*cron*; do [ -x "$s" ] && "$s" start >/dev/null 2>&1; done
+
+for f in adblock.sh adblock_watchdog.sh adblock_manager.sh adblock_critical_whitelist; do
+    echo "[i] Indiriliyor: $f"
+    curl -fsSL --retry 2 "$REPO_RAW/$f" -o "/tmp/$f" || { echo "[!] $f indirilemedi."; exit 1; }
+    if [ -f "$TARGET/$f" ]; then
+        cp -f "$TARGET/$f" "$TARGET/$f.bak_$STAMP" 2>/dev/null
+    fi
+    mv -f "/tmp/$f" "$TARGET/$f"
+done
+
+chmod +x "$TARGET/adblock.sh" "$TARGET/adblock_watchdog.sh" "$TARGET/adblock_manager.sh"
+[ -f "$TARGET/adblock_whitelist" ] || : > "$TARGET/adblock_whitelist"
+
+# Cron: idempotent
+[ -f /opt/etc/crontab ] || : > /opt/etc/crontab
+grep -q 'adblock_watchdog.sh' /opt/etc/crontab || echo '*/1 * * * * root /opt/etc/adblock_watchdog.sh' >> /opt/etc/crontab
+grep -q 'root /opt/etc/adblock.sh' /opt/etc/crontab || echo '0 4 * * * root /opt/etc/adblock.sh' >> /opt/etc/crontab
+
+echo "[i] Ilk liste indiriliyor ve dnsmasq baslatiliyor..."
+"$TARGET/adblock.sh" || { echo "[!] adblock.sh calismadi."; exit 1; }
+"$TARGET/adblock_watchdog.sh"
+
+echo ""
+echo "[OK] Kurulum tamamlandi."
+echo "     Durum icin: /opt/etc/adblock_manager.sh"
+echo "     veya: sh /opt/etc/adblock_manager.sh"

@@ -1,83 +1,108 @@
-# Keenetic (Entware) için Adblock Kurulum Rehberi (Final)
+# Keenetic AdBlock (Entware + dnsmasq)
 
-Bu rehber, Keenetic KN-2011 cihazınızda `dnsmasq` kullanarak hafif ve etkili bir reklam engelleme sistemi kurmanızı sağlar. **Zapret ve DoH (Güvenli DNS)** ayarlarınızı korur.
+Keenetic router'larda **DoH/DoT ve Zapret2 ile uyumlu**, hafif DNS tabanlı reklam/tracker engelleme.
 
-## 1. Çalışma Mantığı
-Sistem iki ana parçadan oluşur:
-1.  **`adblock.sh`**: Reklam listelerini indirir, `dnsmasq` servisini ayarlar (Port 5353) ve yeniden başlatır.
-2.  **`adblock_watchdog.sh`**: Güvenlik duvarı (Firewall) kurallarını kontrol eder. Eğer silinmişse (modem kapanıp açılınca), kuralları geri yükler ve trafiğin akmasını sağlar.
+## Çalışma mantığı
 
-## 2. Kurulum Adımları
+```
+LAN client ──DNS :53──> [iptables REDIRECT] ──> dnsmasq :1053
+                                                   │
+                                     engelli ───────┴───────> NXDOMAIN (local=/)
+                                     temiz    ───────────────> 127.0.0.1:53
+                                                                  │
+                                                       Keenetic DoH/DoT ──> WAN
+                                                                  ↑
+                                                          Zapret2 burada
+```
 
-### A. Gerekli Paketleri Yükleyin
+- Hagezi **Multi PRO** bloklistesi (dnsmasq `local=/` formatı)
+- Port **1053** (5353 mDNS ile çakışmaz)
+- Upstream **127.0.0.1:53** → Keenetic çözümleyici → DoH/DoT
+- Watchdog her dakika firewall kurallarını geri yükler (reboot sonrası)
 
-İlk olarak router'ınıza SSH ile bağlanıp gerekli paketleri yükleyin:
+## Tek komutla kurulum / güncelleme
 
 ```sh
-opkg update
-opkg install dnsmasq-full curl cron
+curl -fsSL https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main/install.sh | sh
 ```
 
-### B. Betikleri Yükleyin
+**Daha güvenli alternatif** (indir, gözden geçir, sonra çalıştır):
 
-Aşağıdaki dosyaları router'ınıza kopyalayın ve izinlerini verin:
-
-1.  **`/opt/etc/adblock.sh`** (Liste güncelleyici)
-2.  **`/opt/etc/adblock_watchdog.sh`** (Bekçi / Firewall kuralı)
-
-İzinleri verin:
 ```sh
-chmod +x /opt/etc/adblock.sh
-chmod +x /opt/etc/adblock_watchdog.sh
+curl -fsSL https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main/install.sh -o /tmp/install.sh
+less /tmp/install.sh
+sh /tmp/install.sh
 ```
 
-### C. Otomasyonu (Cron) Kurun
+Installer şunları yapar:
+1. Entware/opkg kontrolü
+2. `dnsmasq-full`, `curl`, `ca-certificates`, `cron` kurulumu
+3. 53'te resolver ve 1053'ün boş olduğu kontrolü
+4. Dosyaları indirir, eskilerini `.bak_<timestamp>` olarak yedekler
+5. Cron satırlarını **idempotent** ekler
+6. İlk listeyi indirip dnsmasq'ı başlatır, firewall kurallarını uygular
 
-Sistemin kalıcı olması için Watchdog'un her dakika çalışması gerekir.
-`nano /opt/etc/crontab` dosyasını açın ve şu satırı ekleyin:
+## Menülü yönetim
+
+```sh
+/opt/etc/adblock_manager.sh
+```
 
 ```
-*/1 * * * * root /opt/etc/adblock_watchdog.sh
+1) Kur / Guncelle (GitHub'dan)
+2) Kaldir
+3) Durum goster
+4) Whitelist duzenle
+5) Listeyi simdi guncelle
+6) Firewall kurallarini uygula
+0) Cikis
 ```
 
-Ayrıca listenin her gece güncellenmesi için şu satırı ekleyin (İsteğe bağlı):
+## Whitelist
 
+```sh
+# kullanıcı whitelist'i (korunur, güncellemelerde silinmez)
+vi /opt/etc/adblock_whitelist
+# kritik domain'ler (sunucu/altyapı) ayrı dosyada
+vi /opt/etc/adblock_critical_whitelist
 ```
-0 4 * * * root /opt/etc/adblock.sh
+
+Her satıra bir domain. `#` ile yorum. Sonrasında menüden **5**'i seç veya:
+
+```sh
+/opt/etc/adblock.sh
 ```
 
-### D. İlk Çalıştırma
+## Doğrulama
 
-Sistemi devreye almak için sırasıyla şunları yapın:
+```sh
+netstat -lntp | grep 1053
+iptables -t nat -L PREROUTING -n | grep 1053
+iptables -L INPUT -n | grep 1053
+nslookup doubleclick.net 192.168.1.1   # NXDOMAIN olmalı
+nslookup example.com 192.168.1.1        # çözülmeli
+```
 
-1.  **Ayarları Uygula:**
-    ```sh
-    /opt/etc/adblock.sh
-    ```
-    *(Bu komut dnsmasq'ı 5353 portuna alır, listeyi indirir ve DoH/Zapret uyumlu ayarları yapar).*
+## Kaldırma
 
-2.  **Erişimi Aç:**
-    ```sh
-    /opt/etc/adblock_watchdog.sh
-    ```
-    *(Bu komut 5353 portuna erişim izni verir ve yönlendirmeyi başlatır. İnternetiniz geri gelir).*
+Menüden **2)** veya:
 
-## 3. Doğrulama
+```sh
+sh /opt/etc/adblock_manager.sh   # -> 2) Kaldir
+```
 
-Her şeyin doğru çalıştığını anlamak için:
+Kullanıcı whitelist'i korunur.
 
-*   **Dnsmasq:** `netstat -lntp | grep 5353` (Çıktı vermeli)
-*   **Firewall (IPv4):** `iptables -L INPUT -n | grep 5353` (ACCEPT) ve `iptables -t nat -L PREROUTING -n | grep 5353` (REDIRECT)
-*   **Firewall (IPv6):** `ip6tables -L INPUT -n | grep 5353` ve `ip6tables -t nat -L PREROUTING -n | grep 5353`
-*   **Whitelist:** `/opt/etc/adblock_whitelist` dosyasında her satıra bir alan adı yazın (`#` ile yorum eklenebilir). Engellenmez.
+## Uyumluluk
 
-> **IPv6 Notu:** Modeminizde IPv6 açıksa Watchdog, `ip6tables` kurallarını da otomatik ekler; aksi halde IPv6 isteklerin engelleme dışı kalır. `ip6tables` yüklü değilse o bölüm sessizce atlanır.
+- Keenetic OS 5.x / 4.x (Entware `/opt`)
+- Keenetic DNS over TLS / DNS over HTTPS proxy (**zorunlu**, korunmalı)
+- Zapret2 (DPI bypass WAN'da çalışır, DNS zincirine karışmaz)
+- mDNS servisi açık olabilir — 1053 kullandığımız için çakışmaz
 
-## 4. Zapret ve DoH Hakkında Önemli Not
-`adblock.sh` dosyası, gelen temiz istekleri **`127.0.0.1`** adresine yönlendirir. Bu sayede Keenetic üzerinde çalışan **Zapret** ve **DoH** sisteminiz bypass edilmez, aynen çalışmaya devam eder.
+## Kaynak / Lisans
 
-## 5. Güvenlik / Koruma Davranışı
-*   `adblock.sh`, `127.0.0.1:53` de dinleyen bir çözümleyici (Keenetic DoH) yoksa **çalışmayı durdurur** ve DNS'inizi uçurmaktan kaçınır.
-*   Liste yalnızca indirme **başarılı ve geçerli** ise değiştirilir; indirme hatası olursa eski liste korunur.
-*   Watchdog, `5353` portunda dinleyen yoksa yönlendirme kurallarını **eklemez** (aksi halde tüm DNS'i bozabilirdi).
-*   Watchdog her dakika (cron) çalışır ve reboot sonrası silinen firewall kurallarını otomatik geri yükler.
+- Orijinal proje: [wretchwatson/keenetic-adblock](https://github.com/wretchwatson/keenetic-adblock)
+- Blokliste: [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) (GPL-3.0)
+
+Bu proje GPL-3.0 ile lisanslıdır.

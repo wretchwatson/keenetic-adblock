@@ -1,0 +1,14 @@
+# Sunucu ve altyapi icin kritik domainler - asla engellenmez
+6metrekare.dpdns.org
+dns.6metrekare.dpdns.org
+uptime.6metrekare.dpdns.org
+freshrss.6metrekare.dpdns.org
+api.telegram.org
+api.github.com
+github.com
+raw.githubusercontent.com
+cdn.jsdelivr.net
+deb.debian.org
+security.debian.org
+cloudflare-dns.com
+one.one.one.one
