@@ -19,7 +19,7 @@ LAN client ──DNS :53──> [iptables REDIRECT] ──> dnsmasq :1053
 - Port **1053** (5353 mDNS ile çakışmaz)
 - Upstream **127.0.0.1:53** → Keenetic çözümleyici → DoH/DoT
 - Watchdog her dakika firewall kurallarını geri yükler (reboot sonrası); dnsmasq kapalıysa kuralları kaldırır
-- Blokliste indirilirken doğrulanır (en az 1000 satır, `address=`/`local=` satırları, HTML reddi); CDN başarısız olursa `raw.githubusercontent.com` yedeğine geçilir
+- Blokliste indirilirken doğrulanır (en az 1000 satır, en az bir `address=`/`local=` satırı, HTML reddi); CDN başarısız olursa `raw.githubusercontent.com` yedeğine geçilir
 - Geçici dosyalar `mktemp` ile oluşturulur ve çıkışta temizlenir
 
 ## Tek komutla kurulum / güncelleme

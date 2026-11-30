@@ -72,8 +72,10 @@ validate_list() {
     grep -qi '<html' "$1" && { echo "[!] Liste HTML donmus, eski liste korunuyor."; return 1; }
     n=$(wc -l < "$1")
     [ "$n" -ge "$MIN_LINES" ] || { echo "[!] Liste cok kisa ($n satir), eski liste korunuyor."; return 1; }
-    grep -qE '^address=/' "$1" || { echo "[!] address= satiri yok, eski liste korunuyor."; return 1; }
-    grep -qE '^local=/' "$1" || { echo "[!] local= satiri yok, eski liste korunuyor."; return 1; }
+    if ! grep -qE '^(address|local)=/' "$1"; then
+        echo "[!] address=/local= satiri yok, eski liste korunuyor."
+        return 1
+    fi
     return 0
 }
 validate_list "$TMP_LIST" || exit 1
