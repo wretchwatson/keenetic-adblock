@@ -35,14 +35,22 @@ remove_rules() {
     fi
 }
 
+DOWN_STATE="/tmp/adblock_dnsmasq_down_count"
+
 if ! port_listening "$DNSMASQ_PORT"; then
-    # dnsmasq kapaliysa kurallari kaldir: DNS bos port'a yonlenmesin
-    if iptables -t nat -C PREROUTING $RULE_NAT_UDP 2>/dev/null; then
+    # Restart aninda cron tetiklenirse kural silinmesin: 3 ardisik kontrol (≈3 dk) bekle
+    n=0
+    [ -f "$DOWN_STATE" ] && read -r n < "$DOWN_STATE" 2>/dev/null || n=0
+    case "$n" in ''|*[!0-9]*) n=0 ;; esac
+    n=$((n + 1))
+    echo "$n" > "$DOWN_STATE"
+    if [ "$n" -ge 3 ] && iptables -t nat -C PREROUTING $RULE_NAT_UDP 2>/dev/null; then
         remove_rules
-        logger_t "dnsmasq kapali - firewall kurallari kaldirildi."
+        logger_t "dnsmasq 3 dakikadir kapali - firewall kurallari kaldirildi."
     fi
     exit 0
 fi
+rm -f "$DOWN_STATE"
 
 iptables -C INPUT $RULE_IN_UDP 2>/dev/null || { iptables -I INPUT 1 $RULE_IN_UDP && logger_t "INPUT UDP $DNSMASQ_PORT eklendi."; }
 iptables -C INPUT $RULE_IN_TCP 2>/dev/null || { iptables -I INPUT 1 $RULE_IN_TCP && logger_t "INPUT TCP $DNSMASQ_PORT eklendi."; }
