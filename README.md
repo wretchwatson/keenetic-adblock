@@ -25,18 +25,18 @@ LAN client ──DNS :53──> [iptables REDIRECT] ──> dnsmasq :1053
 ## Tek komutla kurulum / güncelleme
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main/install.sh | sh
+curl -fsSL https://cdn.jsdelivr.net/gh/wretchwatson/keenetic-adblock@main/install.sh | sh
 ```
 
 **Daha güvenli alternatif** (indir, gözden geçir, sonra çalıştır):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main/install.sh -o /tmp/install.sh
+curl -fsSL https://cdn.jsdelivr.net/gh/wretchwatson/keenetic-adblock@main/install.sh -o /tmp/install.sh
 less /tmp/install.sh
 sh /tmp/install.sh
 ```
 
-Not: GitHub’a push sonrası `raw.githubusercontent.com` CDN önbelleği nedeniyle yeni sürüm birkaç dakika gecikmeli görünebilir; hemen güncellemezseniz biraz bekleyip tekrar deneyin.
+Not: Bazı ağlarda `raw.githubusercontent.com` yeni sürümü gecikmeli servis edebilir. Installer ve menü **jsdelivr → github.com/raw → raw.githubusercontent** sırasıyla birden fazla kaynak dener ve her dosyayı içerik imzasıyla doğrular; böylece eski sürüm yanlışlıkla kurulmaz.
 
 Installer şunları yapar:
 1. Entware/opkg kontrolü

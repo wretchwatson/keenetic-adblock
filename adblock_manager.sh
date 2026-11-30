@@ -2,7 +2,11 @@
 # Keenetic AdBlock Manager - menülü yönetim
 # Kaynak: https://github.com/wretchwatson/keenetic-adblock
 
-REPO_RAW="https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main"
+REPO_SOURCES="
+https://cdn.jsdelivr.net/gh/wretchwatson/keenetic-adblock@main
+https://github.com/wretchwatson/keenetic-adblock/raw/refs/heads/main
+https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main
+"
 TARGET="/opt/etc"
 CONF_DIR="/opt/etc/dnsmasq.d"
 PORT="1053"
@@ -21,13 +25,18 @@ count_entries() {
 cmd_install() {
     echo "[i] Install.sh indiriliyor..."
     tmp=$(mktemp /tmp/keenetic-adblock-install.XXXXXX) || return 1
-    if ! curl -fsSL --retry 2 "$REPO_RAW/install.sh" -o "$tmp"; then
-        echo "[!] install.sh indirilemedi."
-        rm -f "$tmp"
-        return 1
-    fi
-    if ! head -1 "$tmp" | grep -q '^#!/bin/sh'; then
-        echo "[!] install.sh gecerli bir script degil."
+    ok=0
+    for base in $REPO_SOURCES; do
+        if curl -fsSL --retry 2 --connect-timeout 15 "$base/install.sh" -o "$tmp" 2>/dev/null &&
+           [ -s "$tmp" ] && head -1 "$tmp" | grep -q '^#!/bin/sh' &&
+           grep -Fq 'REPO_SOURCES' "$tmp"; then
+            echo "[i]   kaynak: $base"
+            ok=1
+            break
+        fi
+    done
+    if [ "$ok" -ne 1 ]; then
+        echo "[!] install.sh indirilemedi (tum kaynaklar denendi)."
         rm -f "$tmp"
         return 1
     fi
