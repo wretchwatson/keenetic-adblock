@@ -18,7 +18,9 @@ LAN client ──DNS :53──> [iptables REDIRECT] ──> dnsmasq :1053
 - Hagezi **Multi PRO** bloklistesi (dnsmasq `local=/` formatı)
 - Port **1053** (5353 mDNS ile çakışmaz)
 - Upstream **127.0.0.1:53** → Keenetic çözümleyici → DoH/DoT
-- Watchdog her dakika firewall kurallarını geri yükler (reboot sonrası)
+- Watchdog her dakika firewall kurallarını geri yükler (reboot sonrası); dnsmasq kapalıysa kuralları kaldırır
+- Blokliste indirilirken doğrulanır (en az 1000 satır, `address=`/`local=` satırları, HTML reddi); CDN başarısız olursa `raw.githubusercontent.com` yedeğine geçilir
+- Geçici dosyalar `mktemp` ile oluşturulur ve çıkışta temizlenir
 
 ## Tek komutla kurulum / güncelleme
 
@@ -33,6 +35,8 @@ curl -fsSL https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main/
 less /tmp/install.sh
 sh /tmp/install.sh
 ```
+
+Not: GitHub’a push sonrası `raw.githubusercontent.com` CDN önbelleği nedeniyle yeni sürüm birkaç dakika gecikmeli görünebilir; hemen güncellemezseniz biraz bekleyip tekrar deneyin.
 
 Installer şunları yapar:
 1. Entware/opkg kontrolü
@@ -55,6 +59,7 @@ Installer şunları yapar:
 4) Whitelist duzenle
 5) Listeyi simdi guncelle
 6) Firewall kurallarini uygula
+7) Ozel blok listesini duzenle
 0) Cikis
 ```
 
@@ -67,7 +72,7 @@ vi /opt/etc/adblock_whitelist
 vi /opt/etc/adblock_critical_whitelist
 ```
 
-Her satıra bir domain. `#` ile yorum. Sonrasında menüden **5**'i seç veya:
+Her satıra bir domain. `#` ile yorum. `*.example.com` veya `.example.com` yazarsanız `example.com` ve **tüm alt domainleri** beyaz listeye alınır. Sonrasında menüden **5**'i seç veya:
 
 ```sh
 /opt/etc/adblock.sh

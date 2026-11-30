@@ -5,8 +5,13 @@
 
 REPO_RAW="https://raw.githubusercontent.com/wretchwatson/keenetic-adblock/main"
 TARGET="/opt/etc"
-CRYPT="/opt/etc/adblock_critical_whitelist"
 STAMP=$(date +%Y%m%d%H%M%S)
+TMP_FILES=""
+
+cleanup() {
+    for f in $TMP_FILES; do rm -f "$f"; done
+}
+trap cleanup EXIT HUP INT TERM
 
 echo "=== Keenetic AdBlock Installer ==="
 
@@ -37,7 +42,7 @@ fi
 
 echo "[i] Paketler kontrol ediliyor..."
 opkg update >/dev/null 2>&1
-opkg install dnsmasq-full curl ca-certificates cron >/dev/null 2>&1 || echo "[!] Bazı paketler zaten kurulu olabilir."
+opkg install dnsmasq-full curl ca-certificates cron >/dev/null 2>&1 || echo "[!] Bazi paketler zaten kurulu olabilir."
 
 # cron daemonunu baslat (watchdog icin sart)
 for s in /opt/etc/init.d/*cron*; do [ -x "$s" ] && "$s" start >/dev/null 2>&1; done
@@ -45,25 +50,32 @@ for s in /opt/etc/init.d/*cron*; do [ -x "$s" ] && "$s" start >/dev/null 2>&1; d
 # Kod dosyalari: her zaman guncelle, eskisini yedekle
 for f in adblock.sh adblock_watchdog.sh adblock_manager.sh; do
     echo "[i] Indiriliyor: $f"
-    curl -fsSL --retry 2 "$REPO_RAW/$f" -o "/tmp/$f" || { echo "[!] $f indirilemedi."; exit 1; }
+    tmp=$(mktemp /tmp/keenetic-adblock.XXXXXX) || { echo "[!] mktemp basarisiz."; exit 1; }
+    TMP_FILES="$TMP_FILES $tmp"
+    curl -fsSL --retry 2 "$REPO_RAW/$f" -o "$tmp" || { echo "[!] $f indirilemedi."; exit 1; }
+    [ -s "$tmp" ] || { echo "[!] $f bos indirildi."; exit 1; }
+    head -1 "$tmp" | grep -q '^#!/bin/sh' || { echo "[!] $f gecerli bir script degil."; exit 1; }
     if [ -f "$TARGET/$f" ]; then
-        cp -f "$TARGET/$f" "$TARGET/$f.bak_$STAMP" 2>/dev/null
+        cp -f "$TARGET/$f" "$TARGET/$f.bak_$STAMP" 2>/dev/null || echo "[!] Yedek alinamadi: $f"
     fi
-    mv -f "/tmp/$f" "$TARGET/$f"
+    mv -f "$tmp" "$TARGET/$f" || { echo "[!] $f yerlestirilemedi."; exit 1; }
 done
 
 # Kullanici tarafindan duzenlenebilen dosyalar: sadece yoksa olustur
 for f in adblock_custom adblock_critical_whitelist; do
     if [ ! -f "$TARGET/$f" ]; then
         echo "[i] Olusturuluyor: $f"
-        curl -fsSL --retry 2 "$REPO_RAW/$f" -o "/tmp/$f" || { echo "[!] $f indirilemedi."; exit 1; }
-        mv -f "/tmp/$f" "$TARGET/$f"
+        tmp=$(mktemp /tmp/keenetic-adblock.XXXXXX) || exit 1
+        TMP_FILES="$TMP_FILES $tmp"
+        curl -fsSL --retry 2 "$REPO_RAW/$f" -o "$tmp" || { echo "[!] $f indirilemedi."; exit 1; }
+        [ -s "$tmp" ] || { echo "[!] $f bos indirildi."; exit 1; }
+        mv -f "$tmp" "$TARGET/$f" || { echo "[!] $f yerlestirilemedi."; exit 1; }
     else
         echo "[i] Korunuyor (uzerine yazilmadi): $f"
     fi
 done
 
-chmod +x "$TARGET/adblock.sh" "$TARGET/adblock_watchdog.sh" "$TARGET/adblock_manager.sh"
+chmod +x "$TARGET/adblock.sh" "$TARGET/adblock_watchdog.sh" "$TARGET/adblock_manager.sh" || { echo "[!] chmod basarisiz."; exit 1; }
 [ -f "$TARGET/adblock_whitelist" ] || : > "$TARGET/adblock_whitelist"
 
 # Cron: idempotent

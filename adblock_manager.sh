@@ -10,10 +10,31 @@ LAN_IF="br0"
 
 hr() { echo "------------------------------------------------"; }
 
+count_entries() {
+    if [ -f "$1" ]; then
+        awk '!/^[[:space:]]*#/ && NF {n++} END {print n+0}' "$1"
+    else
+        echo 0
+    fi
+}
+
 cmd_install() {
     echo "[i] Install.sh indiriliyor..."
-    curl -fsSL --retry 2 "$REPO_RAW/install.sh" -o /tmp/keenetic-adblock-install.sh || return 1
-    sh /tmp/keenetic-adblock-install.sh
+    tmp=$(mktemp /tmp/keenetic-adblock-install.XXXXXX) || return 1
+    if ! curl -fsSL --retry 2 "$REPO_RAW/install.sh" -o "$tmp"; then
+        echo "[!] install.sh indirilemedi."
+        rm -f "$tmp"
+        return 1
+    fi
+    if ! head -1 "$tmp" | grep -q '^#!/bin/sh'; then
+        echo "[!] install.sh gecerli bir script degil."
+        rm -f "$tmp"
+        return 1
+    fi
+    sh "$tmp"
+    rc=$?
+    rm -f "$tmp"
+    return $rc
 }
 
 cmd_update_now() {
@@ -47,8 +68,8 @@ cmd_status() {
     echo "Cron:"
     grep -E 'adblock(_watchdog)?\.sh' /opt/etc/crontab 2>/dev/null || echo "  YOK"
     hr
-    echo "Whitelist: $(cat "$TARGET/adblock_whitelist" 2>/dev/null | grep -vc '^#' || echo 0) domain"
-    echo "Ozel blok: $(cat "$TARGET/adblock_custom" 2>/dev/null | grep -vc '^#' || echo 0) domain"
+    echo "Whitelist: $(count_entries "$TARGET/adblock_whitelist") domain"
+    echo "Ozel blok: $(count_entries "$TARGET/adblock_custom") domain"
 }
 
 cmd_whitelist() {
@@ -74,8 +95,9 @@ cmd_custom() {
 cmd_uninstall() {
     echo "[!] Adblock kaldiriliyor..."
     if [ -f /opt/etc/crontab ]; then
-        grep -v 'adblock_watchdog.sh' /opt/etc/crontab | grep -v 'root /opt/etc/adblock.sh' > /tmp/crontab.new
-        mv -f /tmp/crontab.new /opt/etc/crontab
+        tmp=$(mktemp /tmp/keenetic-adblock-crontab.XXXXXX) || return 1
+        grep -v 'adblock_watchdog.sh' /opt/etc/crontab | grep -v 'root /opt/etc/adblock.sh' > "$tmp"
+        mv -f "$tmp" /opt/etc/crontab
     fi
     iptables -t nat -D PREROUTING -i "$LAN_IF" -p udp --dport 53 -j REDIRECT --to-ports "$PORT" 2>/dev/null
     iptables -t nat -D PREROUTING -i "$LAN_IF" -p tcp --dport 53 -j REDIRECT --to-ports "$PORT" 2>/dev/null
@@ -87,7 +109,8 @@ cmd_uninstall() {
         ip6tables -D INPUT -i "$LAN_IF" -p udp --dport "$PORT" -j ACCEPT 2>/dev/null
         ip6tables -D INPUT -i "$LAN_IF" -p tcp --dport "$PORT" -j ACCEPT 2>/dev/null
     fi
-    [ -f /opt/etc/dnsmasq.conf ] && sed -i "/^conf-dir=$CONF_DIR/d" /opt/etc/dnsmasq.conf
+    # | ayiricisi kullanildi: CONF_DIR icindeki '/' sed ayiricisiyla cakismasin
+    [ -f /opt/etc/dnsmasq.conf ] && sed -i "\|^conf-dir=$CONF_DIR|d" /opt/etc/dnsmasq.conf
     rm -f "$TARGET/adblock.sh" "$TARGET/adblock_watchdog.sh" "$TARGET/adblock_manager.sh" \
           "$TARGET/adblock_critical_whitelist" "$CONF_DIR/adblock.conf" "$CONF_DIR/port.conf"
     if [ -x /opt/etc/init.d/S56dnsmasq ]; then
@@ -111,7 +134,7 @@ while true; do
     echo "  0) Cikis"
     hr
     printf "Secim: "
-    read c
+    read c || exit 0
     case "$c" in
         1) cmd_install ;;
         2) cmd_uninstall ;;
@@ -125,5 +148,5 @@ while true; do
     esac
     echo ""
     printf "Devam etmek icin Enter'a bas..."
-    read dummy
+    read dummy || exit 0
 done
