@@ -70,7 +70,7 @@ for f in adblock.sh adblock_watchdog.sh adblock_manager.sh; do
     echo "[i] Indiriliyor: $f"
     case "$f" in
         adblock.sh)          marker='address=/local= satiri' ;;
-        adblock_watchdog.sh) marker='remove_rules' ;;
+        adblock_watchdog.sh) marker='DOWN_STATE' ;;
         adblock_manager.sh)  marker='REPO_SOURCES' ;;
     esac
     tmp=$(mktemp /tmp/keenetic-adblock.XXXXXX) || { echo "[!] mktemp basarisiz."; exit 1; }
