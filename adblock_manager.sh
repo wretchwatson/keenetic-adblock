@@ -14,6 +14,21 @@ LAN_IF="br0"
 
 hr() { echo "------------------------------------------------"; }
 
+# Kurali, kopyasi kalmayana kadar sil (yarismada ciftlenmis kayitlar icin).
+# $1=arac $2=tablo(""=filter) $3=chain $4=spec (split bilerek)
+remove_rule_loops() {
+    _tool=$1; _tab=$2; _chain=$3; _spec=$4
+    while :; do
+        if [ -n "$_tab" ]; then
+            "$_tool" -t "$_tab" -C "$_chain" $_spec 2>/dev/null || break
+            "$_tool" -t "$_tab" -D "$_chain" $_spec 2>/dev/null || break
+        else
+            "$_tool" -C "$_chain" $_spec 2>/dev/null || break
+            "$_tool" -D "$_chain" $_spec 2>/dev/null || break
+        fi
+    done
+}
+
 count_entries() {
     if [ -f "$1" ]; then
         awk '!/^[[:space:]]*#/ && NF {n++} END {print n+0}' "$1"
@@ -108,16 +123,17 @@ cmd_uninstall() {
         grep -v 'adblock_watchdog.sh' /opt/etc/crontab | grep -v 'root /opt/etc/adblock.sh' > "$tmp"
         mv -f "$tmp" /opt/etc/crontab
     fi
-    iptables -t nat -D PREROUTING -i "$LAN_IF" -p udp --dport 53 -j REDIRECT --to-ports "$PORT" 2>/dev/null
-    iptables -t nat -D PREROUTING -i "$LAN_IF" -p tcp --dport 53 -j REDIRECT --to-ports "$PORT" 2>/dev/null
-    iptables -D INPUT -i "$LAN_IF" -p udp --dport "$PORT" -j ACCEPT 2>/dev/null
-    iptables -D INPUT -i "$LAN_IF" -p tcp --dport "$PORT" -j ACCEPT 2>/dev/null
+    remove_rule_loops iptables nat PREROUTING "-i $LAN_IF -p udp --dport 53 -j REDIRECT --to-ports $PORT"
+    remove_rule_loops iptables nat PREROUTING "-i $LAN_IF -p tcp --dport 53 -j REDIRECT --to-ports $PORT"
+    remove_rule_loops iptables "" INPUT "-i $LAN_IF -p udp --dport $PORT -j ACCEPT"
+    remove_rule_loops iptables "" INPUT "-i $LAN_IF -p tcp --dport $PORT -j ACCEPT"
     if command -v ip6tables >/dev/null 2>&1; then
-        ip6tables -t nat -D PREROUTING -i "$LAN_IF" -p udp --dport 53 -j REDIRECT --to-ports "$PORT" 2>/dev/null
-        ip6tables -t nat -D PREROUTING -i "$LAN_IF" -p tcp --dport 53 -j REDIRECT --to-ports "$PORT" 2>/dev/null
-        ip6tables -D INPUT -i "$LAN_IF" -p udp --dport "$PORT" -j ACCEPT 2>/dev/null
-        ip6tables -D INPUT -i "$LAN_IF" -p tcp --dport "$PORT" -j ACCEPT 2>/dev/null
+        remove_rule_loops ip6tables nat PREROUTING "-i $LAN_IF -p udp --dport 53 -j REDIRECT --to-ports $PORT"
+        remove_rule_loops ip6tables nat PREROUTING "-i $LAN_IF -p tcp --dport 53 -j REDIRECT --to-ports $PORT"
+        remove_rule_loops ip6tables "" INPUT "-i $LAN_IF -p udp --dport $PORT -j ACCEPT"
+        remove_rule_loops ip6tables "" INPUT "-i $LAN_IF -p tcp --dport $PORT -j ACCEPT"
     fi
+    rm -f /tmp/adblock_dnsmasq_down_count /tmp/adblock_dnsmasq_restart_tried
     # | ayiricisi kullanildi: CONF_DIR icindeki '/' sed ayiricisiyla cakismasin
     [ -f /opt/etc/dnsmasq.conf ] && sed -i "\|^conf-dir=$CONF_DIR|d" /opt/etc/dnsmasq.conf
     rm -f "$TARGET/adblock.sh" "$TARGET/adblock_watchdog.sh" "$TARGET/adblock_manager.sh" \
