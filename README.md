@@ -18,8 +18,9 @@ LAN client ──DNS :53──> [iptables REDIRECT] ──> dnsmasq :1053
 - Hagezi **Multi PRO** bloklistesi (dnsmasq `local=/` formatı)
 - Port **1053** (5353 mDNS ile çakışmaz)
 - Upstream **127.0.0.1:53** → Keenetic çözümleyici → DoH/DoT
-- Watchdog her dakika firewall kurallarını geri yükler (reboot sonrası); dnsmasq kapalıysa kuralları kaldırır
-- Blokliste indirilirken doğrulanır (en az 1000 satır, en az bir `address=`/`local=` satırı, HTML reddi); CDN başarısız olursa `raw.githubusercontent.com` yedeğine geçilir
+- Watchdog her dakika firewall kurallarını geri yükler (reboot sonrası) ve kilit (lock) sayesinde kendisinin çakışan kopyalarının kural çiftlemesini engeller; var olan kopya kuralları da tekilleştirir. dnsmasq kapalıysa önce 10 saniye bekleyip epizod başına bir kez restart dener (config testi başarısızsa yedek listeyi `adblock.conf.bak`'tan geri yükler); 3 ardışık kontrol sonunda hâlâ kapalıysa kuralları kaldırır (fail-open: internet açık kalır, engelleme durur)
+- dnsmasq yalnızca `br0` arayüzünde ve loopback'te dinler (`interface=br0` + `bind-interfaces`); WAN tarafında 1053 portuna erişilemez
+- Blokliste indirilirken doğrulanır (en az 1000 satır, en az bir `address=`/`local=` satırı, HTML reddi); CDN başarısız olursa `raw.githubusercontent.com` yedeğine geçilir. Whitelist uygulandıktan sonra geçerli blok satırı kalıp kalmadığı da doğrulanır. Oluşan liste yerine konmadan önce `dnsmasq --test` ile sınanır ve eski liste `adblock.conf.bak` olarak saklanır; restart veya port kontrolü başarısız olursa eski liste otomatik geri yüklenir
 - Geçici dosyalar `mktemp` ile oluşturulur ve çıkışta temizlenir
 
 ## Tek komutla kurulum / güncelleme
@@ -72,7 +73,7 @@ vi /opt/etc/adblock_whitelist
 vi /opt/etc/adblock_critical_whitelist
 ```
 
-Her satıra bir domain. `#` ile yorum. `*.example.com` veya `.example.com` yazarsanız `example.com` ve **tüm alt domainleri** beyaz listeye alınır. Sonrasında menüden **5**'i seç veya:
+Her satıra bir domain. `#` ile yorum. `*.example.com` veya `.example.com` yazarsanız `example.com` ve **tüm alt domainleri** (her seviyeden, örn. `a.b.example.com`) beyaz listeye alınır. Girdiler küçük harfe çevrilir ve sondaki nokta atılır; geçersiz karakter içeren kayıtlar uyarı mesajıyla atlanır. Sonrasında menüden **5**'i seç veya:
 
 ```sh
 /opt/etc/adblock.sh
@@ -90,7 +91,7 @@ vi /opt/etc/adblock_custom
 ```
 
 Sonrasında menüden **5)** veya `/opt/etc/adblock.sh` ile listeyi yenile.
-Bu dosya güncellemelerde **korunur** (üzerine yazılmaz). Whitelist girdileri bu dosyaya da uygulanır.
+Bu dosya güncellemelerde **korunur** (üzerine yazılmaz). Whitelist girdileri bu dosyaya da uygulanır. Girdiler küçük harfe çevrilir; baştaki `*.` veya `.` öneki kök forma indirgenir (`local=/example.com/` zaten tüm alt domainleri kapsar), geçersiz kayıtlar uyarıyla atlanır.
 
 ## Doğrulama
 
